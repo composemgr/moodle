@@ -1,96 +1,75 @@
-# nginx proxy address - http://172.17.0.1:8091
+# nginx proxy address - http://172.17.0.1:64260
 
 name: moodle
 x-logging: &default-logging
-  driver: json-file
   options:
-    max-size: "5m"
-    max-file: "1"
+    max-size: '5m'
+    max-file: '1'
+  driver: json-file
 
 services:
   app:
-    image: bitnami/moodle:latest
-    pull_policy: always
+    image: moodlehq/moodle-php-apache:8.4-bookworm
     container_name: moodle-app
+    domainname: ${BASE_DOMAIN_NAME:-example.com}
     hostname: ${BASE_HOST_NAME:-$HOSTNAME}
     restart: always
+    pull_policy: always
     logging: *default-logging
-    networks:
-      - moodle
-      - proxy
-      - cloudflare
-    ports:
-      - "172.17.0.1:8091:8080"
     environment:
       TZ: ${TZ:-America/New_York}
       CONTAINER_NAME: moodle-app
       HOSTNAME: ${BASE_HOST_NAME:-$HOSTNAME}
       MOODLE_DATABASE_HOST: moodle-db
-      MOODLE_DATABASE_PORT_NUMBER: 3306
+      MOODLE_DATABASE_PORT: 3306
       MOODLE_DATABASE_NAME: ${DB_CREATE_DATABASE_NAME:-moodle}
       MOODLE_DATABASE_USER: ${DB_USER_NAME:-moodle}
-      MOODLE_DATABASE_PASSWORD: ${DB_USER_PASS:-changeme_db_password}
-      MOODLE_USERNAME: ${APP_ADMIN_USER:-administrator}
-      MOODLE_PASSWORD: ${APP_ADMIN_PASS:-changeme_admin_password}
-      MOODLE_EMAIL: ${APP_ADMIN_USER:-admin@example.com}
+      MOODLE_DATABASE_PASSWORD: ${DB_USER_PASS:-replace-with-a-random-password}
+      MOODLE_DATAROOT: /var/www/moodledata
+      MOODLE_WWWROOT: http://${BASE_HOST_NAME:-$HOSTNAME}:64260
       MOODLE_SITE_NAME: ${APP_ORG_NAME:-Moodle}
+    ports:
+      - '172.17.0.1:64260:80'
     volumes:
-      - ./volumes/data/moodle:/bitnami/moodle
-      - ./volumes/data/moodledata:/bitnami/moodledata
+      - './volumes/data/moodle:/var/www/html:z'
+      - './volumes/data/moodledata:/var/www/moodledata:z'
     depends_on:
       db:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080"]
+      test: ['CMD', 'curl', '-f', 'http://localhost']
       interval: 30s
       timeout: 10s
       retries: 3
-    labels:
-      - 'traefik.enable=true'
-      - 'cloudflare.enable=true'
-      - 'traefik.docker.network=proxy'
-      - 'cloudflare.service=http://moodle-app:8080'
-      - 'cloudflare.hostname=moodle.${CLOUDFLARE_ZONE_NAME:-}'
-      - 'traefik.http.routers.moodle-app.entrypoints=http'
-      - 'traefik.http.routers.moodle-app-secure.tls=true'
-      - 'traefik.http.routers.moodle-app.rule=Host($(${BASE_HOST_NAME:-$HOSTNAME}))'
-      - 'traefik.http.middlewares.moodle-app-https-redirect.redirectscheme.scheme=https'
-      - 'traefik.http.routers.moodle-app.middlewares=moodle-app-https-redirect'
-      - 'traefik.http.routers.moodle-app-secure.entrypoints=https'
-      - 'traefik.http.routers.moodle-app-secure.rule=Host($(${BASE_HOST_NAME:-$HOSTNAME}))'
-      - 'traefik.http.routers.moodle-app-secure.tls.certresolver=cloudflare'
-      - 'traefik.http.routers.moodle-app-secure.service=moodle-app'
-      - 'traefik.http.services.moodle-app.loadbalancer.server.port=8080'
+    networks:
+      - moodle
 
   db:
     image: mariadb:latest
-    pull_policy: always
     container_name: moodle-db
+    domainname: ${BASE_DOMAIN_NAME:-example.com}
     hostname: moodle-db
     restart: always
+    pull_policy: always
     logging: *default-logging
-    networks:
-      - moodle
     environment:
       TZ: ${TZ:-America/New_York}
       CONTAINER_NAME: moodle-db
       MARIADB_DATABASE: ${DB_CREATE_DATABASE_NAME:-moodle}
       MARIADB_USER: ${DB_USER_NAME:-moodle}
-      MARIADB_PASSWORD: ${DB_USER_PASS:-changeme_db_password}
-      MARIADB_ROOT_PASSWORD: ${DB_ADMIN_PASS:-changeme_admin_password}
+      MARIADB_PASSWORD: ${DB_USER_PASS:-replace-with-a-random-password}
+      MARIADB_ROOT_PASSWORD: ${DB_ADMIN_PASS:-replace-with-a-random-password}
     volumes:
-      - ./volumes/data/db/mariadb/moodle:/var/lib/mysql
+      - './volumes/db/mariadb/moodle:/var/lib/mysql:z'
     healthcheck:
-      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
       interval: 30s
       timeout: 10s
       retries: 3
+    networks:
+      - moodle
 
 networks:
   moodle:
     name: moodle
     external: false
-  proxy:
-    external: true
-  cloudflare:
-    external: true

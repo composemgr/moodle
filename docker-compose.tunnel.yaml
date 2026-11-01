@@ -1,0 +1,78 @@
+name: moodle
+x-logging: &default-logging
+  options:
+    max-size: '5m'
+    max-file: '1'
+  driver: json-file
+
+services:
+  app:
+    image: moodlehq/moodle-php-apache:8.4-bookworm
+    container_name: moodle-app
+    domainname: ${BASE_DOMAIN_NAME:-example.com}
+    hostname: ${BASE_HOST_NAME:-$HOSTNAME}
+    restart: always
+    pull_policy: always
+    logging: *default-logging
+    environment:
+      TZ: ${TZ:-America/New_York}
+      CONTAINER_NAME: moodle-app
+      HOSTNAME: ${BASE_HOST_NAME:-$HOSTNAME}
+      MOODLE_DATABASE_HOST: moodle-db
+      MOODLE_DATABASE_PORT: 3306
+      MOODLE_DATABASE_NAME: ${DB_CREATE_DATABASE_NAME:-moodle}
+      MOODLE_DATABASE_USER: ${DB_USER_NAME:-moodle}
+      MOODLE_DATABASE_PASSWORD: ${DB_USER_PASS:-replace-with-a-random-password}
+      MOODLE_DATAROOT: /var/www/moodledata
+      MOODLE_WWWROOT: https://${BASE_HOST_NAME:-$HOSTNAME}
+      MOODLE_SITE_NAME: ${APP_ORG_NAME:-Moodle}
+    volumes:
+      - './volumes/data/moodle:/var/www/html:z'
+      - './volumes/data/moodledata:/var/www/moodledata:z'
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    labels:
+      - 'cloudflare.enable=true'
+      - 'cloudflare.service=http://moodle-app:80'
+      - 'cloudflare.hostname=${BASE_HOST_NAME:-$HOSTNAME}'
+    networks:
+      - moodle
+      - cloudflare
+
+  db:
+    image: mariadb:latest
+    container_name: moodle-db
+    domainname: ${BASE_DOMAIN_NAME:-example.com}
+    hostname: moodle-db
+    restart: always
+    pull_policy: always
+    logging: *default-logging
+    environment:
+      TZ: ${TZ:-America/New_York}
+      CONTAINER_NAME: moodle-db
+      MARIADB_DATABASE: ${DB_CREATE_DATABASE_NAME:-moodle}
+      MARIADB_USER: ${DB_USER_NAME:-moodle}
+      MARIADB_PASSWORD: ${DB_USER_PASS:-replace-with-a-random-password}
+      MARIADB_ROOT_PASSWORD: ${DB_ADMIN_PASS:-replace-with-a-random-password}
+    volumes:
+      - './volumes/db/mariadb/moodle:/var/lib/mysql:z'
+    healthcheck:
+      test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - moodle
+
+networks:
+  moodle:
+    name: moodle
+    external: false
+  cloudflare:
+    external: true
